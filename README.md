@@ -1,6 +1,6 @@
 # RequestFlow — Request Management Application
 
-A full-stack request-management application built with **Next.js (App Router)**, **TypeScript**, **Zod**, and **Tailwind CSS**, featuring role-based access control (RBAC), a strict backend-enforced status workflow, structured error responses, and an audit history trail.
+A full-stack request-management application built with **Next.js (App Router)**, **TypeScript**, **Zod**, and **Tailwind CSS**, featuring role-based access control (RBAC), a strict backend-enforced status workflow, structured error responses, a live executive dashboard, and an audit activity timeline.
 
 ## Submission Links
 
@@ -15,15 +15,21 @@ A full-stack request-management application built with **Next.js (App Router)**,
   - **Creator**: Create draft requests, edit drafts, submit drafts for review, cancel requests prior to approval.
   - **Reviewer**: Approve or reject submitted requests.
 - **Centralized Status Transition Engine** (`src/lib/workflow.ts`) acting as the single source of truth for allowed state transitions and role permissions.
-- **Strict Input Validation** with **Zod** (`src/lib/schemas.ts`) for creation, draft updates, status transitions, and query parameters.
+- **Strict Input Validation & Security** with **Zod** (`src/lib/schemas.ts`) for request IDs, creation, draft updates, status transitions, sorting, and query filters, plus `Cache-Control: no-store` and `X-Content-Type-Options: nosniff` headers on API responses.
 - **Structured Error Responses** with proper HTTP status codes (`400`, `401`, `403`, `404`, `409`, `500`) and machine-readable error codes.
-- **Audit History Timeline** recording creation, draft edits, status changes, actor details, optional comments, and timestamps.
-- **Interactive UI** with:
-  - Active User / Role Switcher in the header
-  - Live status filter tabs with counts & search
-  - Visual workflow lifecycle stepper (`Draft → Submitted → Approved / Rejected / Cancelled`)
-  - Context-aware action buttons & draft editing modal
-  - Collapsible **Backend Workflow Enforcement Tester** to fire raw transition calls and inspect live HTTP status + JSON responses
+- **Live Overview Dashboard**:
+  - Dynamic KPI cards (`Total Requests`, `Awaiting Review`, `Approved` with live approval rate, `Open Drafts`)
+  - Interactive stacked pipeline distribution bar (click any status to filter)
+  - Role-aware action queue (`Your Actionable Requests` / `Pending Review Queue`)
+  - Live `Recent Activity` feed across all requests (clicking any item opens its detail inspector)
+- **Polished Request Management Workspace**:
+  - Responsive desktop sidebar + mobile navigation drawer (`Overview`, `All Requests`, `Needs My Action`, `Workflow Rules`)
+  - Status filter tabs with live counts, instant search, sort selector (`Recently updated`, `Newest created`, `Title A–Z`, `Status priority`), and filter reset
+  - Split-view detail inspector on desktop and smooth list-to-detail flow with Back navigation on mobile/tablet
+  - Workflow stepper with step timestamps, copyable request ID, and avatar-based activity timeline
+  - Confirmation dialogs (`ConfirmDialog`) for status transitions with optional/recommended comments and Escape-to-close support
+  - Stacked toast notifications, skeleton loading states, and actionable empty states
+  - Collapsible **Test Backend Workflow Enforcement** panel to fire raw transition calls and inspect live HTTP status + JSON responses
 
 ---
 
@@ -52,31 +58,37 @@ src/
 │   ├── api/
 │   │   ├── users/route.ts                     # GET seeded users
 │   │   └── requests/
-│   │       ├── route.ts                       # GET list, POST create draft
+│   │       ├── route.ts                       # GET list + summary + activity, POST create draft
 │   │       └── [id]/
 │   │           ├── route.ts                   # GET detail, PATCH edit draft
 │   │           └── transition/route.ts        # POST status transition
-│   ├── globals.css
+│   ├── globals.css                            # Design tokens & smooth animations
 │   ├── layout.tsx
 │   └── page.tsx
 ├── components/
-│   ├── RequestApp.tsx                         # Main split-view workspace
-│   ├── RequestModal.tsx                       # Create/Edit draft modal
-│   ├── StatusBadge.tsx                        # Accessible status pill
-│   └── WorkflowStepper.tsx                    # Lifecycle progress bar
+│   ├── ConfirmDialog.tsx                      # Transition confirmation modal with comment input
+│   ├── DashboardView.tsx                      # KPI cards, pipeline bar, queue & activity feed
+│   ├── RequestApp.tsx                         # App shell, sidebar nav, workspace orchestrator
+│   ├── RequestDetailPane.tsx                  # Inspector, stepper, timeline & guardrail tester
+│   ├── RequestModal.tsx                       # Create/Edit draft modal with Zod field errors
+│   ├── StatusBadge.tsx                        # Accessible status pill (icon & dot variants)
+│   ├── Toast.tsx                              # Stacked toast notifications
+│   ├── WorkflowRulesView.tsx                  # Interactive PRD transition & permission matrix
+│   ├── WorkflowStepper.tsx                    # Lifecycle progress bar with timestamps
+│   └── ui-utils.ts                            # Formatting & avatar color helpers
 └── lib/
     ├── __tests__/workflow.test.ts             # Unit tests (node:test)
-    ├── http.ts                                # JSON parsing & error mapping
-    ├── schemas.ts                             # Zod validation schemas
-    ├── service.ts                             # Business logic & RBAC
+    ├── http.ts                                # JSON/error helpers & security headers
+    ├── schemas.ts                             # Zod validation schemas (body, query, ID, sort)
+    ├── service.ts                             # Business logic, RBAC, summary & activity feed
     ├── store.ts                               # In-memory store (HMR-safe)
     ├── types.ts                               # Domain types & AppError
     └── workflow.ts                            # Centralized transition rules
 ```
 
 ### Separation of Concerns
-- **API Route Handlers** (`src/app/api/**`): Thin HTTP layer responsible only for header extraction, JSON parsing, Zod schema parsing, delegating to `service.ts`, and formatting responses.
-- **Business Logic** (`src/lib/service.ts`): Enforces authentication, role authorization, draft edit guards, and audit logging.
+- **API Route Handlers** (`src/app/api/**`): Thin HTTP layer responsible for header extraction, ID/body/query validation with Zod, delegating to `service.ts`, and formatting responses via `jsonResponse` / `handleApiError`.
+- **Business Logic** (`src/lib/service.ts`): Enforces authentication, role authorization, draft edit guards, no-op edit protection, sorting, dashboard aggregations, and audit logging.
 - **Workflow Engine** (`src/lib/workflow.ts`): Pure, framework-agnostic state machine module containing `TRANSITION_RULES`, `getAvailableTransitions`, and `validateStatusTransition`.
 - **Storage** (`src/lib/store.ts`): In-memory `Map`-backed store persisted on `globalThis` across Next.js dev HMR reloads, pre-seeded with realistic requests across all 5 statuses.
 
@@ -104,7 +116,7 @@ npm run dev        # Start development server
 npm run build      # Build for production
 npm run start      # Start production server
 npm run typecheck  # Run TypeScript type check
-npm run lint       # Run ESLint
+npm run lint       # Run ESLint (ignores .next, out, build, next-env.d.ts)
 npm test           # Run unit tests (workflow, Zod schemas, service layer)
 ```
 
@@ -128,11 +140,13 @@ All `/api/requests*` endpoints require the `x-user-id` header identifying an act
 | Method | Endpoint | Description | Success Status |
 | --- | --- | --- | --- |
 | `GET` | `/api/users` | List seeded users for role switching | `200 OK` |
-| `GET` | `/api/requests?status=&search=&createdBy=` | List requests with status counts | `200 OK` |
+| `GET` | `/api/requests?status=&search=&createdBy=&sort=` | List requests with `counts`, `summary`, and `recentActivity` | `200 OK` |
 | `POST` | `/api/requests` | Create a new `Draft` request (`Creator` only) | `201 Created` |
 | `GET` | `/api/requests/:id` | Get a single request with audit history | `200 OK` |
 | `PATCH` | `/api/requests/:id` | Update `title` / `description` of a `Draft` (`Creator` only) | `200 OK` |
 | `POST` | `/api/requests/:id/transition` | Transition status (`{ status, comment? }`) | `200 OK` |
+
+Supported `sort` values: `updated_desc` (default), `created_desc`, `title_asc`, `status_asc`.
 
 ### Structured Error Format
 
@@ -154,7 +168,7 @@ All `/api/requests*` endpoints require the `x-user-id` header identifying an act
 ### Quick `curl` Verification
 
 ```bash
-# List requests as Creator
+# List requests + summary + recent activity as Creator
 curl -s http://localhost:3000/api/requests -H "x-user-id: user-creator-1"
 
 # Create a draft request
@@ -185,4 +199,4 @@ curl -i -X POST http://localhost:3000/api/requests/req-1003/transition \
 3. **Terminal States**: `Approved` and `Cancelled` are terminal states. If a `Rejected` request needs rework, a Creator cancels it (optional) and creates a new request to preserve an immutable decision history.
 4. **Role-Level Ownership**: The PRD specifies role-level permissions ("Only Creator role can perform this action") without restricting actions to the original creator ID. Any `Creator` can submit, edit (in `Draft`), or cancel a non-approved request; this simplifies collaborative team workflows and testing.
 5. **In-Memory Storage**: Data is stored in memory on `globalThis` so it persists across hot module reloads during local development while requiring zero external setup. In production serverless deployments (such as Vercel), in-memory state is ephemeral per instance—swapping `src/lib/store.ts` for Postgres/Neon/Prisma requires no changes to API routes or business logic.
-6. **UI Guardrails + Backend Enforcement**: The UI disables actions that are invalid for the active role to prevent accidental mistakes, **and** every rule is strictly re-validated on the backend. The collapsible *Test Backend Workflow Enforcement* panel in the detail view lets reviewers intentionally send forbidden/invalid requests straight from the UI.
+6. **UI Guardrails + Backend Enforcement**: The UI disables actions that are invalid for the active role and confirms transitions with a dialog, **and** every rule is strictly re-validated on the backend. The collapsible *Test Backend Workflow Enforcement* panel in the detail view lets reviewers intentionally send forbidden/invalid requests straight from the UI.

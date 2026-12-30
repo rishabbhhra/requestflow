@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { validateStatusTransition } from "../workflow.ts";
 import {
   createRequestSchema,
+  requestIdSchema,
   transitionRequestSchema,
   updateRequestSchema,
 } from "../schemas.ts";
@@ -151,6 +152,12 @@ describe("Zod validation schemas", () => {
     const res = updateRequestSchema.safeParse({});
     assert.equal(res.success, false);
   });
+
+  it("validates request IDs safely with requestIdSchema", () => {
+    assert.equal(requestIdSchema.safeParse("req-1001").success, true);
+    assert.equal(requestIdSchema.safeParse("../etc/passwd").success, false);
+    assert.equal(requestIdSchema.safeParse("").success, false);
+  });
 });
 
 describe("service layer end-to-end", () => {
@@ -227,10 +234,34 @@ describe("service layer end-to-end", () => {
 
   it("filters requests by status and search term", () => {
     const creator = requireUserById("user-creator-1");
-    const { requests, counts } = listRequestsForActor(creator, {
-      status: "Approved",
-    });
+    const { requests, counts, summary, recentActivity } = listRequestsForActor(
+      creator,
+      {
+        status: "Approved",
+      }
+    );
     assert.equal(requests.length, counts.Approved);
     assert.ok(requests.every((r) => r.status === "Approved"));
+    assert.equal(summary.total, counts.All);
+    assert.equal(summary.approvalRate, 50); // 1 approved, 1 rejected in seed
+    assert.ok(recentActivity.length > 0);
+    assert.ok(recentActivity.length <= 10);
+  });
+
+  it("sorts requests by title ascending and ignores no-op draft edits", () => {
+    const creator = requireUserById("user-creator-1");
+    const { requests } = listRequestsForActor(creator, { sort: "title_asc" });
+    for (let i = 1; i < requests.length; i += 1) {
+      assert.ok(
+        requests[i - 1].title.localeCompare(requests[i].title) <= 0,
+        "Expected ascending alphabetical order"
+      );
+    }
+
+    const draft = requests.find((r) => r.status === "Draft");
+    assert.ok(draft);
+    const beforeHistoryLen = draft.history.length;
+    const same = updateDraftRequest(draft.id, creator, { title: draft.title });
+    assert.equal(same.history.length, beforeHistoryLen);
   });
 });
