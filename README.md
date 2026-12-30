@@ -5,7 +5,6 @@ A full-stack request-management application built with **Next.js (App Router)**,
 ## Submission Links
 
 - **Live Deployment**: [https://requestflow-blond.vercel.app](https://requestflow-blond.vercel.app)
-- **Demo Video**: _Add short demo video link here (e.g., Loom / YouTube / Drive)_
 
 ---
 
