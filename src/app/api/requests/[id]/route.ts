@@ -1,10 +1,10 @@
-import { NextResponse } from "next/server";
 import {
   getUserIdFromRequest,
   handleApiError,
+  jsonResponse,
   parseJsonBody,
 } from "@/lib/http";
-import { updateRequestSchema } from "@/lib/schemas";
+import { requestIdSchema, updateRequestSchema } from "@/lib/schemas";
 import {
   getRequestForActor,
   requireUserById,
@@ -18,9 +18,10 @@ interface RouteContext {
 export async function GET(request: Request, context: RouteContext) {
   try {
     const actor = requireUserById(getUserIdFromRequest(request));
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = requestIdSchema.parse(rawId);
     const record = getRequestForActor(id, actor);
-    return NextResponse.json({ request: record });
+    return jsonResponse({ request: record });
   } catch (err) {
     return handleApiError(err);
   }
@@ -29,12 +30,13 @@ export async function GET(request: Request, context: RouteContext) {
 export async function PATCH(request: Request, context: RouteContext) {
   try {
     const actor = requireUserById(getUserIdFromRequest(request));
-    const { id } = await context.params;
+    const { id: rawId } = await context.params;
+    const id = requestIdSchema.parse(rawId);
     const rawBody = await parseJsonBody(request);
     const input = updateRequestSchema.parse(rawBody);
 
     const updated = updateDraftRequest(id, actor, input);
-    return NextResponse.json({ request: updated });
+    return jsonResponse({ request: updated });
   } catch (err) {
     return handleApiError(err);
   }

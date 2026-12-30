@@ -46,10 +46,26 @@ export const transitionRequestSchema = z.object({
     .optional(),
 });
 
+export const SORT_OPTIONS = [
+  "updated_desc",
+  "created_desc",
+  "title_asc",
+  "status_asc",
+] as const;
+export type SortOption = (typeof SORT_OPTIONS)[number];
+
+export const requestIdSchema = z
+  .string()
+  .trim()
+  .min(1, "Request ID is required.")
+  .max(64, "Request ID is too long.")
+  .regex(/^[a-zA-Z0-9_-]+$/, "Request ID contains invalid characters.");
+
 export const listRequestsQuerySchema = z.object({
   status: z.enum(REQUEST_STATUSES).optional(),
-  createdBy: z.string().trim().min(1).optional(),
+  createdBy: z.string().trim().min(1).max(64).optional(),
   search: z.string().trim().max(120).optional(),
+  sort: z.enum(SORT_OPTIONS).optional(),
 });
 
 export type CreateRequestInput = z.infer<typeof createRequestSchema>;

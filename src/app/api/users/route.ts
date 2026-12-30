@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { jsonResponse } from "@/lib/http";
 import { listUsers } from "@/lib/store";
 
 export async function GET() {
   const users = listUsers();
-  return NextResponse.json({ users });
+  return jsonResponse({ users });
 }

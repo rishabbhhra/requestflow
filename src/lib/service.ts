@@ -8,8 +8,12 @@ import {
 } from "./store.ts";
 import {
   AppError,
+  type ActivityFeedItem,
+  type DashboardSummary,
+  type ListRequestsResponse,
   type RequestDTO,
   type RequestRecord,
+  type RequestStatus,
   type User,
 } from "./types.ts";
 import type {
@@ -22,6 +26,14 @@ import {
   getAvailableTransitions,
   validateStatusTransition,
 } from "./workflow.ts";
+
+const STATUS_ORDER: Record<RequestStatus, number> = {
+  Submitted: 0,
+  Draft: 1,
+  Approved: 2,
+  Rejected: 3,
+  Cancelled: 4,
+};
 
 function toDTO(record: RequestRecord, actor: User): RequestDTO {
   const creator = findUserById(record.createdBy);
@@ -36,6 +48,7 @@ function toDTO(record: RequestRecord, actor: User): RequestDTO {
   return {
     ...record,
     creatorName: creator?.name ?? record.createdBy,
+    creatorTitle: creator?.title ?? "Team Member",
     allowedTransitions: transitions,
     canEdit: record.status === "Draft" && actor.role === "Creator",
   };
@@ -65,7 +78,7 @@ export function requireUserById(userId: string | null | undefined): User {
 export function listRequestsForActor(
   actor: User,
   query: ListRequestsQuery = {}
-): { requests: RequestDTO[]; counts: Record<string, number> } {
+): ListRequestsResponse {
   const all = findAllRequests();
 
   const counts: Record<string, number> = {
@@ -80,21 +93,80 @@ export function listRequestsForActor(
     counts[r.status] = (counts[r.status] ?? 0) + 1;
   }
 
+  const decided = counts.Approved + counts.Rejected;
+  const actionableCount = all.filter(
+    (r) => getAvailableTransitions(r.status, actor.role).length > 0
+  ).length;
+
+  const summary: DashboardSummary = {
+    total: all.length,
+    draft: counts.Draft,
+    submitted: counts.Submitted,
+    approved: counts.Approved,
+    rejected: counts.Rejected,
+    cancelled: counts.Cancelled,
+    approvalRate:
+      decided > 0 ? Math.round((counts.Approved / decided) * 100) : null,
+    actionableCount,
+  };
+
+  const recentActivity: ActivityFeedItem[] = all
+    .flatMap((req) =>
+      req.history.map((entry) => ({
+        ...entry,
+        requestId: req.id,
+        requestTitle: req.title,
+        requestStatus: req.status,
+      }))
+    )
+    .sort(
+      (a, b) =>
+        new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+    )
+    .slice(0, 10);
+
   const filtered = all.filter((req) => {
     if (query.status && req.status !== query.status) return false;
     if (query.createdBy && req.createdBy !== query.createdBy) return false;
     if (query.search) {
       const needle = query.search.toLowerCase();
-      const creatorName = findUserById(req.createdBy)?.name.toLowerCase() ?? "";
-      const haystack = `${req.id} ${req.title} ${req.description} ${creatorName}`.toLowerCase();
+      const creatorName =
+        findUserById(req.createdBy)?.name.toLowerCase() ?? "";
+      const haystack =
+        `${req.id} ${req.title} ${req.description} ${req.status} ${creatorName}`.toLowerCase();
       if (!haystack.includes(needle)) return false;
     }
     return true;
   });
 
+  const sortBy = query.sort ?? "updated_desc";
+  const sorted = [...filtered].sort((a, b) => {
+    switch (sortBy) {
+      case "created_desc":
+        return (
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+      case "title_asc":
+        return a.title.localeCompare(b.title);
+      case "status_asc": {
+        const diff = STATUS_ORDER[a.status] - STATUS_ORDER[b.status];
+        return diff !== 0
+          ? diff
+          : new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+      }
+      case "updated_desc":
+      default:
+        return (
+          new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+        );
+    }
+  });
+
   return {
-    requests: filtered.map((r) => toDTO(r, actor)),
+    requests: sorted.map((r) => toDTO(r, actor)),
     counts,
+    summary,
+    recentActivity,
   };
 }
 
@@ -176,11 +248,21 @@ export function updateDraftRequest(
     );
   }
 
+  const nextTitle = input.title ?? record.title;
+  const nextDescription = input.description ?? record.description;
+  const changedFields: string[] = [];
+  if (nextTitle !== record.title) changedFields.push("title");
+  if (nextDescription !== record.description) changedFields.push("description");
+
+  if (changedFields.length === 0) {
+    return toDTO(record, actor);
+  }
+
   const now = new Date().toISOString();
   const updated: RequestRecord = {
     ...record,
-    title: input.title ?? record.title,
-    description: input.description ?? record.description,
+    title: nextTitle,
+    description: nextDescription,
     updatedAt: now,
     history: [
       ...record.history,
@@ -192,7 +274,7 @@ export function updateDraftRequest(
         actorId: actor.id,
         actorName: actor.name,
         actorRole: actor.role,
-        comment: "Updated draft details.",
+        comment: `Updated ${changedFields.join(" and ")}.`,
         timestamp: now,
       },
     ],

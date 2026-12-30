@@ -43,12 +43,37 @@ export interface RequestRecord {
 
 export interface RequestDTO extends RequestRecord {
   creatorName: string;
+  creatorTitle: string;
   allowedTransitions: Array<{
     to: RequestStatus;
     label: string;
     description: string;
   }>;
   canEdit: boolean;
+}
+
+export interface ActivityFeedItem extends AuditEntry {
+  requestId: string;
+  requestTitle: string;
+  requestStatus: RequestStatus;
+}
+
+export interface DashboardSummary {
+  total: number;
+  draft: number;
+  submitted: number;
+  approved: number;
+  rejected: number;
+  cancelled: number;
+  approvalRate: number | null;
+  actionableCount: number;
+}
+
+export interface ListRequestsResponse {
+  requests: RequestDTO[];
+  counts: Record<string, number>;
+  summary: DashboardSummary;
+  recentActivity: ActivityFeedItem[];
 }
 
 export interface ApiErrorBody {

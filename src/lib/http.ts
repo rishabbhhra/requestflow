@@ -18,6 +18,16 @@ export function getUserIdFromRequest(request: Request): string | null {
   return request.headers.get("x-user-id");
 }
 
+export function jsonResponse<T>(data: T, status = 200): NextResponse<T> {
+  return NextResponse.json(data, {
+    status,
+    headers: {
+      "Cache-Control": "no-store, max-age=0",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export function errorResponse(
   status: number,
   code: string,
@@ -32,7 +42,13 @@ export function errorResponse(
         ...(details ? { details } : {}),
       },
     },
-    { status }
+    {
+      status,
+      headers: {
+        "Cache-Control": "no-store, max-age=0",
+        "X-Content-Type-Options": "nosniff",
+      },
+    }
   );
 }
 
